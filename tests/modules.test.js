@@ -6,10 +6,10 @@ test('RTE static import and re-export discovery',()=>{
  const source='import {name} from "./dependency.js"; export {value} from "./other.js"; import "./side.js";';
  assert.deepEqual(moduleImports(source),['./dependency.js','./other.js','./side.js']);
 });
-test('RTE module policy blocks bare and cross-origin modules',()=>{
+test('RTE module policy allows public cross-origin HTTPS and blocks bare or unsafe modules',()=>{
  assert.equal(resolveImport('./dep.js','https://fixture.test/path/entry.js','https://fixture.test'),'https://fixture.test/path/dep.js');
  assert.equal(resolveImport('react','https://fixture.test/app.js','https://fixture.test'),null);
- assert.equal(resolveImport('https://elsewhere.com/app.js','https://fixture.test/app.js','https://fixture.test'),null);
+ assert.equal(resolveImport('https://elsewhere.com/app.js','https://fixture.test/app.js','https://fixture.test'),'https://elsewhere.com/app.js');
  assert.equal(resolveImport('javascript:alert(1)','https://fixture.test/app.js','https://fixture.test'),null);
  assert.equal(isUnsupportedModule('import("./x.js")'),true);
  assert.equal(isUnsupportedModule('console.log(import.meta.url)'),true);

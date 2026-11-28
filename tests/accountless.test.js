@@ -27,7 +27,7 @@ test('browser opens directly without a login screen', () => {
 test('browser preferences and user data remain local-first', () => {
   assert.match(app, /localStorage\.getItem\('ryftipe\./);
   assert.match(app, /localStorage\.setItem\('ryftipe\./);
-  assert.match(app, /ryftipe\.history/);
-  assert.match(app, /ryftipe\.bookmarks/);
+  assert.match(app, /getList\('history'\)/);
+  assert.match(app, /getList\('bookmarks'\)/);
   assert.match(readme, /no accounts, login screen, password gate, database, or cloud sync/i);
 });

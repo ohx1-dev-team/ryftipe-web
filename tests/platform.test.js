@@ -1,9 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {allowedPageRequest,classifyScript,containsModuleImports,limitScriptEntries,MAX_SCRIPT_CHARS} from '../public/rte-platform.js';
-test('same-origin GET policy forbids cross-origin and non-GET requests',()=>{
+test('public GET policy allows cross-origin reads but rejects writes and unsafe URLs',()=>{
  assert.equal(allowedPageRequest('https://fixture.test/path','/api/data'),'https://fixture.test/api/data');
- assert.equal(allowedPageRequest('https://fixture.test','https://other.org/path'),null);
+ assert.equal(allowedPageRequest('https://fixture.test','https://other.org/path'),'https://other.org/path');
  assert.equal(allowedPageRequest('https://fixture.test','/api','POST'),null);
  assert.equal(allowedPageRequest('https://fixture.test','file:///etc/passwd'),null);
  assert.equal(allowedPageRequest('https://fixture.test','https://user:pass@fixture.test/data'),null);
@@ -23,7 +23,7 @@ test('import-free module detection is conservative',()=>{
 });
 test('script entry list is bounded and rejects invalid entries',()=>{
  const list=Array.from({length:33},(_,i)=>({kind:i%2?'module':'classic',inline:'ok'+i}));
- assert.equal(limitScriptEntries(list).length,20);
+ assert.equal(limitScriptEntries(list,20).length,20);
  assert.equal(limitScriptEntries([{kind:'json',inline:'{}'},{kind:'module',src:'/app.js'}]).length,1);
 });
 
