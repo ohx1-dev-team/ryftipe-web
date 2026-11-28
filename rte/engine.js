@@ -117,7 +117,8 @@ export async function fetchResource(raw,kind='html'){
 export function scriptsFrom(html){
  const entries=[...html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script\s*>/gi)]
   .map(m=>({attributes:attrs(m[1]),inline:m[2]}))
-  .map(s=>({kind:classifyScript(s.attributes),src:s.attributes.src,inline:s.inline}))
+  .map(s=>({kind:classifyScript(s.attributes),src:s.attributes.src,inline:s.inline,
+   async:Object.hasOwn(s.attributes,'async'),defer:Object.hasOwn(s.attributes,'defer'),noModule:Object.hasOwn(s.attributes,'nomodule')}))
   .filter(s=>s.kind&&(s.src||s.inline?.trim()));
  return limitScriptEntries(entries,80);
 }

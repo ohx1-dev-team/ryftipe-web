@@ -1,3 +1,10 @@
+## v0.32.0 — RTE JavaScript compatibility foundation
+
+- Preserve `async`, `defer`, and `nomodule` script attributes and execute scripts in separate parser, deferred/module, and async phases.
+- Give the isolated RTE script document a real viewport and the fetched page's collected CSS/base URL so layout and CSSOM queries are meaningful.
+- Model document readiness events and add script-scheduling regression tests.
+- This is a compatibility foundation, not a claim that RTE now supports all modern websites. The RTE network bridge remains read-only GET-only; Chromium remains optional.
+
 ## v0.31.0 — Accountless local-first browser capstone
 
 - Removes the optional shared-password login screen and its `/api/auth`, `/api/login`, and `/api/logout` endpoints. Ryftipe opens directly to its homepage.

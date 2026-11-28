@@ -38,7 +38,7 @@ const server=http.createServer(async(req,res)=>{
  if(file){
   const isSandbox=file==='sandbox.html';
   res.writeHead(200,{'Content-Type':file.endsWith('.html')?'text/html':'text/javascript',
-   'Content-Security-Policy':isSandbox?"default-src 'none'; script-src 'unsafe-inline' blob:; connect-src 'none'; img-src 'none'; style-src 'none'; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none';":"default-src 'self'; connect-src 'self'; frame-src 'self'; script-src 'self';"});
+   'Content-Security-Policy':isSandbox?"default-src 'none'; script-src 'unsafe-inline' blob:; connect-src 'none'; img-src 'none'; style-src 'unsafe-inline' blob:; style-src-attr 'unsafe-inline'; font-src data: blob:; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none';":"default-src 'self'; connect-src 'self'; frame-src 'self'; script-src 'self';"});
   res.end(await readFile(resolve(root,file)));return;
  }
  res.writeHead(200,{'Content-Type':'text/html','Content-Security-Policy':"default-src 'self'; script-src 'self' 'unsafe-inline'; frame-src 'self'; connect-src 'self'; style-src 'self' blob:; style-src-elem 'self' blob:; style-src-attr 'unsafe-inline'; img-src 'self' https: data:"});
@@ -59,9 +59,10 @@ try{
   const runtime=createScriptRuntime({onSnapshot:(body)=>window.__snapshots.push(JSON.stringify(body)),onError:(message)=>window.__errors.push(message)});
   window.__rte=runtime;
   const data={url:'https://fixture.test',title:'RTE test',
+   css:'#status { width: 321px; color: rgb(1, 2, 3); }',
    dom:{tag:'document',children:[{tag:'html',children:[{tag:'body',children:[{tag:'div',attrs:{id:'status'},children:[{text:'Initial'}]},{tag:'button',attrs:{id:'interactive'},children:[{text:'Click'}]},{tag:'input',attrs:{id:'field',type:'text',value:'before'},children:[]}]}]}]},
    scripts:[
-    {kind:'classic',inline:'document.getElementById("status").textContent="classic-ok";'},
+    {kind:'classic',inline:'const status=document.getElementById("status");status.textContent="classic-ok "+getComputedStyle(status).width+" viewport-"+window.innerWidth;'},
     {kind:'module',inline:'document.getElementById("status").textContent+=" module-ok";'},
     {kind:'classic',inline:'fetch("/test.json").then(r=>r.json()).then(d=>{document.getElementById("status").textContent+=" "+d.hello})'},
     {kind:'classic',inline:'const host=document.createElement("div");host.id="shadow-host";const shadow=host.attachShadow({mode:"open"});shadow.innerHTML="<span>shadow-ok</span>";document.body.append(host);'},
@@ -92,6 +93,7 @@ try{
  assert.ok(outcome.metrics.networkRequests>=2,'The fetch bridge should receive a request');
  assert.equal(outcome.metrics.networkFailures,0);
  assert.ok(outcome.snapshots.some(s=>s.includes('classic-ok')&&s.includes('module-ok')&&s.includes('network-ok')));
+ assert.ok(outcome.snapshots.some(s=>s.includes('321px')&&s.includes('viewport-1280')),'RTE script document must receive page CSS and a real viewport');
  assert.ok(outcome.snapshots.some(s=>s.includes('click-ok')&&s.includes('input-edited')),'DOM events and input updates must reach the RTE renderer');
  assert.ok(outcome.snapshots.some(s=>s.includes('stored-ok')&&s.includes('session-ok')&&s.includes('isolated-ok')),'Site storage must not expose host preferences');
  await page.waitForFunction(()=>Boolean(localStorage.getItem('ryftipe.site-storage:https://fixture.test')),{timeout:4000});

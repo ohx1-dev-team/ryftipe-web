@@ -1,6 +1,7 @@
 <!doctype html><html lang="en"><head><meta charset="utf-8"><title>Ryftipe isolated JS engine</title></head><body><script>
 'use strict';
-let token='',active=false,nextID=0,scheduled=false,pageURL='',fetchSequence=0;
+let token='',active=false,nextID=0,scheduled=false,pageURL='',fetchSequence=0,readyState='loading';
+Object.defineProperty(document,'readyState',{configurable:true,get(){return readyState;}});
 const pendingFetch=new Map();
 const siteValues=new Map(),sessionValues=new Map();
 function storageShim(values,persistent){
@@ -56,8 +57,14 @@ function pack(node,depth=0,limit={count:0}){
  return {tag:node.localName,rteId:node.__rteId,attrs,children:children.map(n=>pack(n,depth+1,limit)).filter(Boolean)};
 }
 function snapshot(){if(active){const body=pack(document.body);parent.postMessage({type:'rte-snapshot',token,body,title:document.title},'*');}}
-function mount(tree,title,url,storage){
- pageURL=String(url||'');
+function mount(tree,title,url,storage,css){
+ pageURL=String(url||'');readyState='loading';
+ // Recreate the fetched page's base URL and collected styles in the isolated
+ // document so DOM/CSSOM queries and layout measurements see the same CSS.
+ document.head.querySelectorAll('[data-rte-base],[data-rte-page-styles]').forEach(node=>node.remove());
+ const base=document.createElement('base');base.dataset.rteBase='';base.href=pageURL;document.head.prepend(base);
+ const pageStyles=document.createElement('style');pageStyles.dataset.rtePageStyles='';
+ pageStyles.textContent=String(css||'').slice(0,420000);document.head.append(pageStyles);
  siteValues.clear();sessionValues.clear();
  if(storage&&typeof storage==='object'&&!Array.isArray(storage)){
   for(const [name,value] of Object.entries(storage).slice(0,80))
@@ -144,10 +151,12 @@ window.XMLHttpRequest=RTEHttpRequest;
 window.addEventListener('message',e=>{
  if(e.source!==parent)return;
  const m=e.data;if(!m||m.type!=='rte-command'||typeof m.token!=='string'||m.token.length>90)return;
- if(m.action==='load'){token=m.token;mount(m.tree,m.title,m.url,m.storage);parent.postMessage({type:'rte-ready',token},'*');return;}
+ if(m.action==='load'){token=m.token;mount(m.tree,m.title,m.url,m.storage,m.css);parent.postMessage({type:'rte-ready',token},'*');return;}
  if(!active||m.token!==token)return;
  if(m.action==='fetch-result'){const settle=pendingFetch.get(Number(m.id));if(settle){pendingFetch.delete(Number(m.id));settle(m);}return;}
- if(m.action==='run'){
+ if(m.action==='interactive'){
+  readyState='interactive';document.dispatchEvent(new Event('readystatechange'));
+ } else if(m.action==='run'){
   if(m.scriptType!=='module-graph'&&(typeof m.code!=='string'||m.code.length>900000))return;
   if(m.scriptType==='module-graph'){
    const blobURLs=new Map();
@@ -188,7 +197,9 @@ window.addEventListener('message',e=>{
   }
   snapshot();
  } else if(m.action==='lifecycle'){
+  readyState='interactive';document.dispatchEvent(new Event('readystatechange'));
   document.dispatchEvent(new Event('DOMContentLoaded',{bubbles:true}));
+  readyState='complete';document.dispatchEvent(new Event('readystatechange'));
   window.dispatchEvent(new Event('load'));
   snapshot();
  } else if(m.action==='event'){

@@ -81,7 +81,7 @@ const server = http.createServer(async (req, res) => {
   const sandbox=filename==='sandbox.html';
   res.writeHead(200, { 'Content-Type': filename.endsWith('.js') ? 'text/javascript' : filename.endsWith('.css') ? 'text/css' : 'text/html',
     'Cache-Control':'no-store', 'X-Content-Type-Options':'nosniff',
-    'Content-Security-Policy':sandbox?"default-src 'none'; script-src 'unsafe-inline' blob:; connect-src 'none'; img-src 'none'; style-src 'none'; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none';":"default-src 'self'; connect-src 'self' ws: wss:; img-src 'self' data: https: http:; media-src https: http: blob:; style-src 'self' blob:; style-src-elem 'self' blob: https: http:; style-src-attr 'unsafe-inline'; font-src https: http: data: blob:; script-src 'self'; frame-src 'self'; object-src 'none'; frame-ancestors 'none'" });
+    'Content-Security-Policy':sandbox?"default-src 'none'; script-src 'unsafe-inline' blob:; connect-src 'none'; img-src 'none'; style-src 'unsafe-inline' blob:; style-src-attr 'unsafe-inline'; font-src data: blob:; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none';":"default-src 'self'; connect-src 'self' ws: wss:; img-src 'self' data: https: http:; media-src https: http: blob:; style-src 'self' blob:; style-src-elem 'self' blob: https: http:; style-src-attr 'unsafe-inline'; font-src https: http: data: blob:; script-src 'self'; frame-src 'self'; object-src 'none'; frame-ancestors 'none'" });
   fs.createReadStream(path.join(root,'public',filename)).pipe(res);
 });
 const wss = new WebSocketServer({ noServer:true });

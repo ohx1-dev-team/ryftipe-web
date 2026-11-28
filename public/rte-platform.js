@@ -28,5 +28,22 @@ export function limitScriptEntries(list,max=80){
  if(!Array.isArray(list))return [];
  return list.filter(x=>x&&['classic','module'].includes(x.kind)&&(typeof x.src==='string'||typeof x.inline==='string'))
  .filter(x=>!x.inline||x.inline.length<=MAX_SCRIPT_CHARS)
- .slice(0,max).map(x=>({kind:x.kind,...(x.src?{src:String(x.src).slice(0,2048)}:{inline:String(x.inline)})}));
+ .slice(0,max).map(x=>({
+  kind:x.kind,
+  ...(x.src?{src:String(x.src).slice(0,2048)}:{inline:String(x.inline)}),
+  ...(x.async?{async:true}:{}),
+  ...(x.defer?{defer:true}:{}),
+  ...(x.noModule?{noModule:true}:{})
+ }));
+}
+
+export function orderScriptEntries(list){
+ const entries=limitScriptEntries(list);
+ const external=x=>Boolean(x.src);
+ return {
+  // async/defer do not change parser execution for inline classic scripts.
+  parser:entries.filter(x=>x.kind==='classic'&&!(external(x)&&(x.async||x.defer))&&!x.noModule),
+  async:entries.filter(x=>x.async&&!x.noModule),
+  deferred:entries.filter(x=>!x.async&&(x.kind==='module'||(external(x)&&x.defer))&&!x.noModule)
+ };
 }

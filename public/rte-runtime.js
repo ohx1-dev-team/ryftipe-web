@@ -1,7 +1,7 @@
 import {readSiteStorage,applySiteStorageMessage} from '/rte-storage.js';
 import {normalizeRTEEvent} from '/rte-bridge.js';
 import {loadModuleGraph} from '/rte-modules.js';
-import {allowedPageRequest,MAX_SCRIPT_CHARS,MAX_PAGE_SCRIPT_CHARS} from '/rte-platform.js';
+import {allowedPageRequest,orderScriptEntries,MAX_SCRIPT_CHARS,MAX_PAGE_SCRIPT_CHARS} from '/rte-platform.js';
 // RTE isolated script runner. Remote JavaScript never executes in Ryftipe's privileged page.
 export function createScriptRuntime({onSnapshot,onError}){
  let iframe=null,token='',listener=null,readyResolver=null,executionResolver=null,stopped=false,currentPage='';
@@ -25,12 +25,15 @@ export function createScriptRuntime({onSnapshot,onError}){
   iframe.setAttribute('sandbox','allow-scripts');
   iframe.setAttribute('title','Isolated RTE JavaScript runtime');
   iframe.setAttribute('aria-hidden','true');
-  iframe.style.cssText='position:absolute;width:0;height:0;border:0;opacity:0;pointer-events:none';
+  // Keep the isolated document invisible, but give it a real viewport. A 0x0
+  // iframe makes getComputedStyle(), offsetWidth, media queries and layout APIs
+  // report unusable values to otherwise valid site JavaScript.
+  iframe.style.cssText='position:fixed;inset:0;width:100vw;height:100vh;border:0;opacity:0;pointer-events:none;z-index:-2147483647';
   const thisFrame=iframe;
   listener=event=>{
    if(event.source!==thisFrame.contentWindow||event.origin!=='null')return;
    const m=event.data;if(!m||typeof m!=='object')return;
-   if(m.type==='rte-loaded'){send('load',{tree:page.dom,title:page.title,url:page.url,storage:readSiteStorage(localStorage,page.url)});return;}
+   if(m.type==='rte-loaded'){send('load',{tree:page.dom,title:page.title,url:page.url,css:page.css||'',storage:readSiteStorage(localStorage,page.url)});return;}
    if(m.token!==token||stopped)return;
    if(m.type==='rte-ready'){readyResolver?.(true);readyResolver=null;}
    if(m.type==='rte-executed'){if(m.ok)telemetry.executed++;else telemetry.failed++;executionResolver?.(Boolean(m.ok));executionResolver=null;if(!m.ok){telemetry.lastError=String(m.error||'unknown').slice(0,140);onError?.('Website script failed: '+telemetry.lastError);}}
@@ -70,12 +73,14 @@ export function createScriptRuntime({onSnapshot,onError}){
    if(!r.ok)throw Error('Script request failed');
    return r.text();
   }
-  for(const entry of (page.scripts||[]).slice(0,MAX_SCRIPTS)){
-   if(stopped)break;
+  async function executeEntry(entry){
+   if(stopped)return;
    try{
     const code=entry.src?await fetchScript(entry.src):String(entry.inline||'');
-    if(!code){telemetry.skipped++;continue;}
-    if(code.length>MAX_SCRIPT_CHARS||telemetry.bytesLoaded+code.length>MAX_PAGE_SCRIPT_CHARS){telemetry.skipped++;telemetry.limited++;telemetry.lastError='Script size/total byte budget exceeded';continue;}
+    if(!code){telemetry.skipped++;return;}
+    if(code.length>MAX_SCRIPT_CHARS||telemetry.bytesLoaded+code.length>MAX_PAGE_SCRIPT_CHARS){
+     telemetry.skipped++;telemetry.limited++;telemetry.lastError='Script size/total byte budget exceeded';return;
+    }
     telemetry.bytesLoaded+=code.length;
     let instruction={scriptType:'classic',code};
     if(entry.kind==='module'){
@@ -86,10 +91,17 @@ export function createScriptRuntime({onSnapshot,onError}){
     }
     const ack=new Promise(resolve=>{executionResolver=resolve;});
     send('run',instruction);
-    const ok=await Promise.race([ack,new Promise(resolve=>setTimeout(()=>resolve(false),5000))]);
+    const ok=await Promise.race([ack,new Promise(resolve=>setTimeout(()=>resolve(false),10000))]);
     if(!ok)telemetry.skipped++;
    }catch(err){telemetry.skipped++;telemetry.lastError=String(err.message||err).slice(0,140);onError?.('Script skipped: '+telemetry.lastError);}
   }
+  const phases=orderScriptEntries((page.scripts||[]).slice(0,MAX_SCRIPTS));
+  for(const entry of phases.parser)await executeEntry(entry);
+  if(!stopped)send('interactive');
+  for(const entry of phases.deferred)await executeEntry(entry);
+  // Async scripts are deliberately isolated in their own phase and never
+  // block the parser-order classic scripts.
+  for(const entry of phases.async)await executeEntry(entry);
   if(!stopped)send('lifecycle');
   return !stopped;
  }
